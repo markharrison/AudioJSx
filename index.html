@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AudioJS Playground</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      background: #090d18;
+      color: #eef2ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 15% 10%, #283b78 0, transparent 34rem),
+        radial-gradient(circle at 90% 30%, #612f75 0, transparent 30rem),
+        #090d18;
+    }
+    main { width: min(1180px, 94vw); margin: 0 auto; padding: 3rem 0 5rem; }
+    header { margin-bottom: 2rem; }
+    h1 { margin: 0; font-size: clamp(2.4rem, 7vw, 5rem); letter-spacing: -.06em; }
+    header p { max-width: 44rem; color: #b8c2e0; font-size: 1.08rem; }
+    .toolbar, .panel, .asset {
+      border: 1px solid #ffffff24;
+      background: #111827cc;
+      box-shadow: 0 18px 50px #0005;
+      backdrop-filter: blur(12px);
+    }
+    .toolbar, .panel { border-radius: 18px; padding: 1.2rem; }
+    .toolbar { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .status {
+      margin-left: auto;
+      border-radius: 999px;
+      padding: .45rem .8rem;
+      background: #26334e;
+      color: #cbd5e1;
+      font-size: .85rem;
+    }
+    .status.ready { background: #164e3f; color: #a7f3d0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; }
+    section { margin-top: 1rem; }
+    h2 { margin: .2rem 0 1rem; font-size: 1.15rem; }
+    .asset { border-radius: 14px; padding: 1rem; }
+    .asset h3 { margin: 0 0 .75rem; }
+    .asset small { display: block; min-height: 1.4em; color: #9caecc; margin: .6rem 0; }
+    button, input { font: inherit; }
+    button {
+      border: 1px solid #ffffff22;
+      border-radius: 9px;
+      padding: .62rem .85rem;
+      color: white;
+      background: #273657;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #364c7c; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.primary { background: #7c3aed; border-color: #a78bfa; }
+    button.danger { background: #7f1d1d; }
+    .button-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+    input[type="file"] { max-width: 100%; color: #cbd5e1; margin-bottom: .6rem; }
+    input[type="file"]::file-selector-button {
+      border: 0; border-radius: 6px; padding: .45rem .6rem; margin-right: .5rem;
+      background: #374151; color: white; cursor: pointer;
+    }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+    .control label { display: flex; justify-content: space-between; margin-bottom: .5rem; color: #cbd5e1; }
+    input[type="range"] { width: 100%; accent-color: #8b5cf6; }
+    .log {
+      height: 14rem; overflow: auto; padding: .9rem; border-radius: 10px;
+      background: #030712; font: .85rem/1.55 ui-monospace, SFMono-Regular, monospace;
+    }
+    .log-entry { border-bottom: 1px solid #ffffff0d; padding: .16rem 0; }
+    .log-entry.error { color: #fca5a5; }
+    .time { color: #818cf8; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>AudioJS</h1>
+      <p>A lightweight Web Audio playground for simultaneous effects, controllable music, volume mixing, fades, and smooth track transitions.</p>
+    </header>
+
+    <div class="toolbar">
+      <button id="initialize" class="primary">Initialize Audio</button>
+      <button id="pause">Pause music</button>
+      <button id="resume">Resume music</button>
+      <button id="stop">Stop music</button>
+      <button id="simultaneous">Play all SFX simultaneously</button>
+      <button id="cleanup" class="danger">Clean up</button>
+      <span id="status" class="status">Not initialized</span>
+    </div>
+
+    <section class="panel">
+      <h2>Music tracks</h2>
+      <div id="music-assets" class="grid"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Sound effects</h2>
+      <div id="sfx-assets" class="grid"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Mixer and playback</h2>
+      <div class="controls">
+        <div class="control">
+          <label for="master-volume">Master <output id="master-volume-value">100</output></label>
+          <input id="master-volume" type="range" min="0" max="100" value="100">
+        </div>
+        <div class="control">
+          <label for="music-volume">Music <output id="music-volume-value">100</output></label>
+          <input id="music-volume" type="range" min="0" max="100" value="100">
+        </div>
+        <div class="control">
+          <label for="sfx-volume">Sound effects <output id="sfx-volume-value">100</output></label>
+          <input id="sfx-volume" type="range" min="0" max="100" value="100">
+        </div>
+        <div class="control">
+          <label for="transition-time">Crossfade <output id="transition-time-value">2 s</output></label>
+          <input id="transition-time" type="range" min="1" max="10" step=".5" value="2">
+        </div>
+      </div>
+      <div class="button-row" style="margin-top: 1rem">
+        <button id="transition-1">Transition to Music 1</button>
+        <button id="transition-2">Transition to Music 2</button>
+        <button id="stop-sfx">Stop all effects (1 s fade)</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Action log</h2>
+      <div id="log" class="log" aria-live="polite"></div>
+    </section>
+  </main>
+  <script type="module" src="./test.js"></script>
+</body>
+</html>
