@@ -357,7 +357,7 @@ export class AudioJS {
       gain.connect(this.musicGain);
       record.source.loop = Boolean(options.loop);
       record.source.currentTime = Math.max(0, options.offset || 0);
-      const playback = { name, element: record.source, gain, stopTimer: null };
+      const playback = { name, element: record.source, node: record.node, gain, stopTimer: null };
       this.music.set(name, playback);
       await record.source.play();
       if (fadeIn > 0) this._rampGain(gain, 1, fadeIn);
@@ -386,6 +386,7 @@ export class AudioJS {
     playback.element.pause();
     playback.element.currentTime = 0;
     try {
+      playback.node.disconnect(playback.gain);
       playback.gain.disconnect();
     } catch {
       // The node may already be disconnected during cleanup.
