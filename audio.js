@@ -12,6 +12,8 @@ const validFade = (seconds, label) => {
   return seconds;
 };
 
+const reportedErrors = new WeakSet();
+
 export class AudioJS {
   constructor() {
     this.context = null;
@@ -107,6 +109,17 @@ export class AudioJS {
       record.source.removeAttribute("src");
       record.source.load();
       if (record.objectUrl) URL.revokeObjectURL(record.objectUrl);
+    } else {
+      for (const playback of [...this.sfx.values()]) {
+        if (playback.name === name) {
+          try {
+            playback.source.stop();
+          } catch {
+            // The source may already have ended.
+          }
+          this._removeSfx(playback);
+        }
+      }
     }
     this.assets.delete(name);
     return true;
@@ -169,18 +182,22 @@ export class AudioJS {
   }
 
   stopMusic(name = null, fadeOut = 0) {
-    const fade = validFade(fadeOut, "Fade-out duration");
-    const playbacks = name ? [this.music.get(name)].filter(Boolean) : [...this.music.values()];
-    for (const playback of playbacks) {
-      if (fade > 0 && !playback.element.paused) {
-        this._rampGain(playback.gain, 0, fade);
-        playback.stopTimer = setTimeout(() => this._disposeMusicPlayback(playback), fade * 1000);
-      } else {
-        this._disposeMusicPlayback(playback);
+    try {
+      const fade = validFade(fadeOut, "Fade-out duration");
+      const playbacks = name ? [this.music.get(name)].filter(Boolean) : [...this.music.values()];
+      for (const playback of playbacks) {
+        if (fade > 0 && !playback.element.paused) {
+          this._rampGain(playback.gain, 0, fade);
+          playback.stopTimer = setTimeout(() => this._disposeMusicPlayback(playback), fade * 1000);
+        } else {
+          this._disposeMusicPlayback(playback);
+        }
       }
+      if (!name || name === this.currentMusic) this.currentMusic = null;
+      return playbacks.length > 0;
+    } catch (error) {
+      throw this._showError(error);
     }
-    if (!name || name === this.currentMusic) this.currentMusic = null;
-    return playbacks.length > 0;
   }
 
   pause() {
@@ -229,18 +246,22 @@ export class AudioJS {
   stopSfx(id, fadeOut = 0) {
     const playback = this.sfx.get(id);
     if (!playback) return false;
-    const fade = validFade(fadeOut, "Fade-out duration");
-    if (fade > 0) {
-      this._rampGain(playback.gain, 0, fade);
-      playback.source.stop(this.context.currentTime + fade);
-    } else {
-      try {
-        playback.source.stop();
-      } catch {
-        // It is safe to stop an already-ended source.
+    try {
+      const fade = validFade(fadeOut, "Fade-out duration");
+      if (fade > 0) {
+        this._rampGain(playback.gain, 0, fade);
+        playback.source.stop(this.context.currentTime + fade);
+      } else {
+        try {
+          playback.source.stop();
+        } catch {
+          // It is safe to stop an already-ended source.
+        }
       }
+      return true;
+    } catch (error) {
+      throw this._showError(error);
     }
-    return true;
   }
 
   stopAllSfx(fadeOut = 0) {
@@ -248,21 +269,33 @@ export class AudioJS {
   }
 
   setMasterVolume(value) {
-    this._volumes.master = clampVolume(value, "Master volume");
-    this._setGain(this.masterGain, this._volumes.master);
-    return this._volumes.master;
+    try {
+      this._volumes.master = clampVolume(value, "Master volume");
+      this._setGain(this.masterGain, this._volumes.master);
+      return this._volumes.master;
+    } catch (error) {
+      throw this._showError(error);
+    }
   }
 
   setMusicVolume(value) {
-    this._volumes.music = clampVolume(value, "Music volume");
-    this._setGain(this.musicGain, this._volumes.music);
-    return this._volumes.music;
+    try {
+      this._volumes.music = clampVolume(value, "Music volume");
+      this._setGain(this.musicGain, this._volumes.music);
+      return this._volumes.music;
+    } catch (error) {
+      throw this._showError(error);
+    }
   }
 
   setSfxVolume(value) {
-    this._volumes.sfx = clampVolume(value, "SFX volume");
-    this._setGain(this.sfxGain, this._volumes.sfx);
-    return this._volumes.sfx;
+    try {
+      this._volumes.sfx = clampVolume(value, "SFX volume");
+      this._setGain(this.sfxGain, this._volumes.sfx);
+      return this._volumes.sfx;
+    } catch (error) {
+      throw this._showError(error);
+    }
   }
 
   get volumes() {
@@ -274,15 +307,19 @@ export class AudioJS {
   }
 
   async cleanup() {
-    this.stopMusic();
-    this.stopAllSfx();
-    this.unloadAll();
-    if (this.context && this.context.state !== "closed") await this.context.close();
-    this.context = null;
-    this.masterGain = null;
-    this.musicGain = null;
-    this.sfxGain = null;
-    this._destroyed = true;
+    try {
+      this.stopMusic();
+      this.stopAllSfx();
+      this.unloadAll();
+      if (this.context && this.context.state !== "closed") await this.context.close();
+      this.context = null;
+      this.masterGain = null;
+      this.musicGain = null;
+      this.sfxGain = null;
+      this._destroyed = true;
+    } catch (error) {
+      throw this._showError(error, "Could not clean up AudioJS.");
+    }
   }
 
   destroy() {
@@ -417,12 +454,15 @@ export class AudioJS {
 
   _showError(error, prefix = "") {
     const wrapped = error instanceof Error ? error : new Error(String(error));
+    if (reportedErrors.has(wrapped)) return wrapped;
     const message = prefix && !wrapped.message.startsWith(prefix)
       ? `${prefix}\n${wrapped.message}`
       : wrapped.message;
     if (typeof window !== "undefined" && typeof window.alert === "function") {
       window.alert(message);
     }
-    return new Error(message, { cause: wrapped });
+    const reported = new Error(message, { cause: wrapped });
+    reportedErrors.add(reported);
+    return reported;
   }
 }
